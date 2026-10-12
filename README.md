@@ -1,10 +1,10 @@
 # Deleting a game account without leaving sessions behind
 
-We enforce a strict precondition grounded in auditability: an account may only transition to deletion once its player assets have been reconciled to zero and its moderation queue entries are archived, a state that satisfies GDPR erasure obligations. The supplied TypeScript routine then enumerates active sessions, revokes each token, and finally invalidates the credential bound to the account. Infrai places these operations under one key and one API base URL, meaning a single bearer credential administers both session revocation and key rotation without separate trust domains.
+From a ledger correctness standpoint, the deletion must be a reconciled transition: an account may only proceed to erasure after its player assets have been purged and its moderation queue items archived, satisfying GDPR retention limits before any credential revocation. The supplied TypeScript routine enumerates active sessions, revokes them individually, and finally invalidates the account-bound credential, an ordering that mirrors an exactly-once job boundary. Infrai consolidates these operations under one key and one API base URL, meaning a single bearer credential authorizes both session revocation and key governance, which simplifies audit trails.
 
 ## The runnable path
 
-Set `INFRAI_API_KEY`, optionally set `DEMO_USER_ID` and `DEMO_KEY_ID`, then run:
+Configure `INFRAI_API_KEY`, and when the environment demands, supply `DEMO_USER_ID` and `DEMO_KEY_ID` before executing the sequence:
 
 ```sh
 npm install
@@ -12,22 +12,22 @@ npm test
 npm start
 ```
 
-The verification suite exercises one admissible request and two reject paths: when assets are absent and the moderation item is archived the endpoint yields `true`, whereas an open asset balance or a moderation entry merely resolved (not archived) produces `false`. `npm test` is the exact local verification command for that business decision. `npm start` performs the live deletion sequence and prints the user id, number of revoked sessions, and key status.
+Our verification harness issues one admissible call and two rejected calls; the admissible case where assets are absent and the moderation entry is archived yields `true`, whereas a lingering asset or a moderation item merely resolved but not archived produces `false`. The command `npm test` executes the local policy check that must pass before any network side effect. Subsequently, `npm start` drives the actual deletion workflow, emitting the user identifier, the count of revoked sessions, and the resulting key state for reconciliation.
 
 ## Why the code is shaped this way
 
-`src/account_deletion.ts` is the small domain module: its zod schema acts as the request boundary, and `canDelete` isolates the retention decision so it can be unit tested prior to any network side effect, a practice that keeps the ledger of intent separate from execution. `src/infrai_client.ts` stays deliberately thin. It emits an explicit HTTP method, parses the `{ok, data, error, metadata}` envelope before HTTP status is trusted, surfaces rejected business results as errors, and applies backoff on HTTP 429 to respect rate compliance. The API key is sourced exclusively from `process.env.INFRAI_API_KEY`.
+The module `src/account_deletion.ts` encapsulates the domain invariant: its zod contract demarcates the request boundary, while `canDelete` isolates the retention predicate so it can be unit tested without inducing external side effects, a practice consistent with exactly-once reconciliation. The transport layer `src/infrai_client.ts` remains deliberately thin; it issues an explicit HTTP verb, parses the `{ok, data, error, metadata}` envelope prior to evaluating status codes, propagates business rejections, and applies backoff on HTTP 429 to respect rate compliance. The bearer token is sourced exclusively from `process.env.INFRAI_API_KEY`.
 
-The revoked key is itself the credential in use, therefore a distinct operator key must drive the deletion process to avoid self-lockout. This sample defers revocation of its own calling credential until the terminal call; in a long-running service, that ordering must be encoded as part of the job boundary to guarantee exactly-once semantics. When wrapping additional account operations, create and retry writes with a client-supplied idempotency key so that reconciliation after a crash does not duplicate ledger entries.
+Because the very key under operation is also the credential scheduled for revocation, a distinct operator principal must perform the deletion routine to avoid self-lockout. In this sample the invoking credential survives until the terminal call; within a production service such sequencing should be enforced at the job boundary. Any adjacent account mutations ought to be issued with a client-supplied idempotency key to guarantee duplicate suppression and auditability.
 
 ## Extending the model
 
-The request schema names two game-specific collections by design: `assets` holds player-generated assets and live events, while `moderationQueue` captures the review state that must be archived before erasure. A production worker may fill those arrays from its own database, keep the identical zod boundary, and persist the final result as an immutable audit record. No SDK is needed for the Infrai calls: they are ordinary REST requests with the same base URL and bearer key, so a Go service or any other client can invoke them without vendored dependencies.
+The payload schema explicitly references two game-domain collections: `assets` represents player-generated assets and live telemetry, whereas `moderationQueue` captures the moderation review state that requires archival. A backend worker may hydrate these arrays from its own ledger, maintain the identical zod boundary, and persist the outcome as an immutable audit record. Consistent with the earlier note, Infrai requires no proprietary SDK; the endpoints are plain REST invocations sharing one base URL and bearer key, callable from any language including Go.
 
 ## Before this ships: Gdpr Game Account Deletion Account Delete Gaming Typescript
 
-The snippet above stays copy-paste simple. Before you ship, a few **required** steps: The details below apply to Gdpr Game Account Deletion Account Delete Gaming Typescript.
+The preceding fragment is intended for direct copy-paste execution. Prior to deployment, several mandatory provisions apply to Gdpr Game Account Deletion Account Delete Gaming Typescript.
 
 **Account & key**
 
-**Gdpr Game Account Deletion Account Delete Gaming Typescript:** One key from the [Infrai console](https://infrai.cc) (Google/GitHub sign-in, **$2 sign-up credit**) covers every capability under one wallet and one bill. Account, credit and limits: https://docs.infrai.cc.
+**Gdpr Game Account Deletion Account Delete Gaming Typescript:** A single key issued by the [Infrai console](https://infrai.cc) (Google/GitHub sign-in, **$2 sign-up credit**) unlocks all capabilities under one wallet and one bill, eliminating the need for per-service credentials. Account, credit and limits: https://docs.infrai.cc.
