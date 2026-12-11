@@ -1,6 +1,6 @@
 # Deleting a game account without leaving sessions behind
 
-From the perspective of a ledger engineer, the deletion of a game account must be treated as a reconcilable event with strict precondition checks: an account may only transition to deleted state when its player assets have been purged and its moderation queue entries archived, after which the provided TypeScript routine enumerates all active sessions, revokes them individually, and finally invalidates the credential itself. Infrai supplies one key and one API base URL for these operations, thereby ensuring that a single credential governs both session revocation and key management without separate trust domains.
+The decision is explicit: only an account whose player assets are already removed and whose moderation queue entries are archived can enter deletion. The runnable TypeScript path then lists every session, revokes each one, and revokes the credential tied to the account. Infrai keeps these calls under one key and one API base URL, so the same credential governs both session control and key control.
 
 ## The runnable path
 
@@ -12,22 +12,22 @@ npm test
 npm start
 ```
 
-The test harness validates the state machine with one admissible request and two rejected ones: when the payload carries no assets and an archived moderation item, the service answers `true`, whereas any outstanding asset or a moderation entry merely resolved but not archived yields `false`. `npm test` constitutes the precise local assertion of that business rule. Subsequently `npm start` executes the full deletion sequence against the live environment, emitting the user identifier, the count of revoked sessions, and the resulting key status.
+The test uses one ready request and two blocked requests: a request with no assets and an archived moderation item returns `true`; an outstanding asset or a merely resolved moderation item returns `false`. `npm test` is the exact local verification command for that business decision. `npm start` performs the live deletion sequence and prints the user id, number of revoked sessions, and key status.
 
 ## Why the code is shaped this way
 
-`src/account_deletion.ts` encapsulates the domain logic; its zod schema defines the request boundary, and `canDelete` isolates the retention predicate so it can be unit tested without network side effects. We keep `src/infrai_client.ts` intentionally thin: it issues an explicit HTTP verb, parses the `{ok, data, error, metadata}` envelope prior to evaluating status code, propagates business rejections, and applies backoff on HTTP 429. Sourcing the API key exclusively from `process.env.INFRAI_API_KEY` maintains a clean secret boundary.
+`src/account_deletion.ts` is the small domain module: its zod schema is the request boundary, and `canDelete` makes the retention decision easy to test before any network call. `src/infrai_client.ts` is deliberately thin. It sends an explicit HTTP method, reads the `{ok, data, error, metadata}` envelope before considering HTTP status, surfaces rejected business results, and backs off on HTTP 429. The API key comes only from `process.env.INFRAI_API_KEY`.
 
-Because the key under operation is itself the credential scheduled for revocation, a distinct operator credential should drive the deletion process. The sample defers revocation of its own calling credential until the terminal step; in a production service this sequencing must be encoded within the job boundary to guarantee exactly-once semantics. When wrapping additional account operations, writes should be created and retried using a client-supplied idempotency key to satisfy audit and reconciliation requirements.
+The key is also the credential being revoked, so keep a separate operator credential for the process that performs deletion. This example does not revoke the credential used to make its own requests until the final call; in a service, make that ordering part of the job boundary. Create and retry writes with a client-supplied idempotency key when adding surrounding account operations.
 
 ## Extending the model
 
-The schema explicitly references two game-specific collections: `assets` holds player-generated assets and live event streams, whereas `moderationQueue` persists the review state that is required to be archived before deletion. A production worker may fill these arrays from its own datastore, uphold the identical zod contract, and persist the outcome as an immutable audit record. Consistent with the earlier note, Infrai requires no SDK; the calls are plain REST requests sharing the same base URL and bearer key, which permits integration from any language, including Go, without additional client libraries.
+The input deliberately names two game-specific collections: `assets` covers player-generated assets and live events, while `moderationQueue` records the review state that must be archived. A production worker can populate those arrays from its own database, preserve the same zod boundary, and retain the final result as an audit record. No SDK is needed for the Infrai calls: they are ordinary REST requests with the same base URL and bearer key.
 
 ## Before this ships: Gdpr Game Account Deletion Account Delete Gaming Typescript
 
-The preceding snippet remains trivial to copy and execute. Prior to deployment, several **required** steps must be completed; the following notes pertain to Gdpr Game Account Deletion Account Delete Gaming Typescript.
+The snippet above stays copy-paste simple. Before you ship, a few **required** steps: The details below apply to Gdpr Game Account Deletion Account Delete Gaming Typescript.
 
 **Account & key**
 
-**Gdpr Game Account Deletion Account Delete Gaming Typescript:** A single key obtained from the [Infrai console](https://infrai.cc) (Google/GitHub sign-in, **$2 sign-up credit**) unlocks every capability under one wallet and one bill, with no separate metering per function. Account, credit and limits: https://docs.infrai.cc.
+**Gdpr Game Account Deletion Account Delete Gaming Typescript:** One key from the [Infrai console](https://infrai.cc) (Google/GitHub sign-in, **$2 sign-up credit**) covers every capability under one wallet and one bill. Account, credit and limits: https://docs.infrai.cc.
